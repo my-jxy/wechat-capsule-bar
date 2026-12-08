@@ -526,7 +526,7 @@ public class TgBarSettingsActivity extends Activity {
         aboutCard.addView(divider());
         aboutCard.addView(infoRow("生效方式", "全部即时生效，无需重启微信"));
         aboutCard.addView(divider());
-        aboutCard.addView(infoRow("版本", "v0.24.0"));
+        aboutCard.addView(infoRow("版本", "v0.24.1"));
 
         return scroll;
     }
