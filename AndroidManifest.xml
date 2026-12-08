@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.tgbar.probe"
+    android:versionCode="25"
+    android:versionName="0.24.0">
+
+    <uses-sdk
+        android:minSdkVersion="26"
+        android:targetSdkVersion="34" />
+
+    <!-- v2.4.6: the floating tuning panel
+         (TgBarOverlayService) draws over WeChat with a
+         TYPE_APPLICATION_OVERLAY window. The grant itself is
+         a one-time user/system step; the settings page entry
+         routes to the system page when it is missing. -->
+    <uses-permission
+        android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
+    <application
+        android:label="TgBar 胶囊底栏"
+        android:icon="@android:drawable/sym_def_app_icon"
+        android:hasCode="true">
+
+        <!-- Settings page, openable from the launcher. Writes the
+             bar-style preference into this app's SharedPreferences;
+             the module reads it back through the provider below. -->
+        <activity
+            android:name=".TgBarSettingsActivity"
+            android:label="胶囊底栏设置"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- v2.2.1: settings channel. Read-only ContentProvider the
+             module (running inside WeChat) queries for the bar
+             style; v2.2's libxposed remote preferences never
+             delivered updates into the running process. Exported
+             because the reader is another app's process; query()
+             enforces a calling-UID allowlist (this app plus
+             com.tencent.mm) and the write surface does not exist.
+             No readPermission is declared on purpose: a
+             signature-level permission could never be held by
+             WeChat, and a normal one would add prompts, not safety;
+             the in-code UID check is the effective guard. -->
+        <provider
+            android:name=".TgBarSettingsProvider"
+            android:authorities="com.tgbar.probe.settings"
+            android:exported="true" />
+
+        <!-- v2.4.6: hosts the floating tuning panel. Started
+             only from the settings page entry, stopped from
+             the panel's own close button; never exported,
+             never autostarted. -->
+        <service
+            android:name=".TgBarOverlayService"
+            android:exported="false" />
+    </application>
+
+</manifest>
