@@ -759,10 +759,11 @@ public class TgBarProbeModule extends XposedModule {
     static final int DEF_LENS_HEIGHT_DP_X10 = 480;          // 48.0dp
     static final int DEF_EDGE_ALPHA_PCT = 100;
     static final int DEF_SHADOW_ALPHA_PCT = 100;
-    // Gradient defaults (frozen for v0.24.0): ON, direction 1
-    // = top dark / bottom light, strength 1% (barely-there
-    // shading; range 0-40, 0 = flat).
-    static final int DEF_GRADIENT_ON = 1;
+    // Gradient defaults (v0.24.0 revision): OFF by default;
+    // direction 1 = top dark / bottom light and strength 1%
+    // are retained for when the user enables it (range 0-40,
+    // 0 = flat).
+    static final int DEF_GRADIENT_ON = 0;
     static final int DEF_GRADIENT_DIR = 1;
     static final int DEF_GRADIENT_STRENGTH_PCT = 1;
 
@@ -931,6 +932,16 @@ public class TgBarProbeModule extends XposedModule {
     private View pagerListenerTarget;
     private boolean pagerListenerFailed;
     private int pillBottomOffsetPx = -1;   // pill bottom edge above contentView bottom edge
+    // Freeform fix (v0.24.0 revision): parent (contentView) size
+    // at the last geometry apply. Geometry is otherwise only
+    // re-derived when a tuning value changes, so a window resize
+    // (fullscreen <-> freeform, freeform drag-resize) left the
+    // dock at its fullscreen-derived fixed width and bottom
+    // margin. The patrol compares the live parent size against
+    // this baseline and re-derives on a real change.
+    private int lastGeomParentW = -1;
+    private int lastGeomParentH = -1;
+    private float lastGeomDensity = -1f;
     private WeakReference<View> patrolDecorRef;
     private long lastPatrolMs;
     private long lastDumpMs;
@@ -2351,6 +2362,50 @@ public class TgBarProbeModule extends XposedModule {
             // state (mini-program panel etc.) the dock stays hidden
             // and nothing else is re-asserted.
             if (applyGate("patrol", bar, dock)) return;
+            // Freeform fix (v0.24.0 revision): re-derive the
+            // geometry when the window itself resizes. The width
+            // cap and the decor/content gap are functions of the
+            // CURRENT window; frozen at wrap time they break in
+            // freeform (dock keeps its fullscreen fixed width,
+            // the bar's cells slide out of the window, and the
+            // pill floats above the freeform window's bottom
+            // frame). A width change always counts (freeform
+            // enter/exit, rotation); a height-only change counts
+            // in multi-window mode, so a fullscreen keyboard
+            // resize never triggers a re-derive.
+            if (dock.getParent() instanceof ViewGroup) {
+                ViewGroup geomParent = (ViewGroup) dock.getParent();
+                int pw = geomParent.getWidth();
+                int ph = geomParent.getHeight();
+                if (pw > 0 && ph > 0) {
+                    float curDensity = activity.getResources()
+                            .getDisplayMetrics().density;
+                    if (lastGeomParentW < 0) {
+                        lastGeomParentW = pw;
+                        lastGeomParentH = ph;
+                        lastGeomDensity = curDensity;
+                    } else if (Math.abs(pw - lastGeomParentW) > 2
+                            || (activity.isInMultiWindowMode()
+                                    && Math.abs(ph - lastGeomParentH) > 2)) {
+                        log("patrol: window size changed " + lastGeomParentW
+                                + "x" + lastGeomParentH + " -> " + pw + "x" + ph
+                                + ", re-applying geometry");
+                        applyTuningGeometry("patrol-resize", dock);
+                    } else if (lastGeomDensity > 0
+                            && Math.abs(curDensity - lastGeomDensity) > 0.001f) {
+                        // v2.4.11: same-size window, new density
+                        // baseline (a freeform configuration change
+                        // need not resize the parent): the whole
+                        // geometry group (height, margins, lens)
+                        // re-derives from the window's own density,
+                        // not the wrap-time one.
+                        log("patrol: window density changed "
+                                + lastGeomDensity + " -> " + curDensity
+                                + ", re-applying geometry");
+                        applyTuningGeometry("patrol-density", dock);
+                    }
+                }
+            }
             int fixes = 0;
             if (dock.restyle(bar)) fixes++;
             int idx = curIdxOf(bar);
@@ -2641,6 +2696,11 @@ public class TgBarProbeModule extends XposedModule {
             lp.width = ViewGroup.LayoutParams.MATCH_PARENT;
         }
         dock.setLayoutParams(lp);
+        // v2.4.11: the dock's internal dp conversions (pill
+        // height, lens height, corner radius, blur radius) follow
+        // the same fresh window density as the layout params
+        // above -- never the construction-time one.
+        dock.refreshDensity();
         pillBottomOffsetPx = dockBottomMarginPx + roomPx;
         int barHeightPx = Math.round(tuning.barHeightDp * density);
         int tuckPx = Math.round(CLEARANCE_TUCK_DP * density);
@@ -2649,6 +2709,9 @@ public class TgBarProbeModule extends XposedModule {
         if (newClearance < 0) newClearance = 0;
         if (newClearance > maxClearance) newClearance = maxClearance;
         clearancePxCurrent = newClearance;
+        lastGeomParentW = parentW;
+        lastGeomParentH = parent.getHeight();
+        lastGeomDensity = density;
         int pages = applyPageInsets(source, parent, false);
         log("tuning: geometry re-applied: dockH=" + lp.height
                 + " bottomMargin=" + dockBottomMarginPx
@@ -2823,7 +2886,10 @@ public class TgBarProbeModule extends XposedModule {
         private final GlassDockDrawable dockBg;
         private final View lens;
         private final IndicatorDrawable indicator;
-        private final float density;
+        // v2.4.11: NOT final -- refreshDensity() re-reads it from
+        // the window's own resources when the configuration
+        // changes (it was frozen at construction through v2.4.10).
+        private float density;
         private boolean dark;
         private int lensIndex = -1;
         private int tabCount = 4;
@@ -2865,6 +2931,31 @@ public class TgBarProbeModule extends XposedModule {
             if (sysDrawable != null) configureSysDrawable(sysDrawable);
             requestLayout();
             invalidate();
+        }
+
+        /**
+         * v2.4.11: re-read the density from this window's own
+         * resources (the dock's context is the activity, so its
+         * metrics follow the window's configuration). Through
+         * v2.4.10 the value was frozen at construction: in a
+         * window whose configuration density differs from the
+         * one the dock was born under (freeform, display-size
+         * changes), every dp-derived size inside the dock --
+         * pill height, margins, lens height, corner and blur
+         * radii -- kept the stale baseline while the module's
+         * layout params and the native bar re-derived theirs
+         * from the window. Returns true when the value changed.
+         */
+        boolean refreshDensity() {
+            float d = getResources().getDisplayMetrics().density;
+            if (Math.abs(d - density) < 0.001f) return false;
+            density = d;
+            dockBg.setDensity(d);
+            setMinimumHeight(Math.round((tuning.barHeightDp + 2 * ROOM_DP) * density));
+            if (sysDrawable != null) configureSysDrawable(sysDrawable);
+            requestLayout();
+            invalidate();
+            return true;
         }
 
         // v2.4 (item 0h) indicator animation state, main thread
@@ -3601,6 +3692,44 @@ public class TgBarProbeModule extends XposedModule {
         protected void onLayout(boolean changed, int l, int t, int r, int b) {
             super.onLayout(changed, l, t, r, b);
             View bar = barChild();
+            // v2.4.11 (freeform fix): centre the bar's CONTENT on
+            // the pill, not the bar's box. The bar rides with
+            // CENTER_VERTICAL gravity, which centres its box --
+            // and in fullscreen the box IS the content (166px on
+            // her phone), so the glyphs landed on the pill's
+            // centre by construction. In a HyperOS freeform
+            // window the bar's box grows by the window's bottom
+            // caption inset (72px -- the drag-handle strip): the
+            // tab row stays glued to the TOP of the box and the
+            // extra space hangs below it, so box-centring rides
+            // the glyphs half the inset too high: icons poke
+            // above the pill's top edge and the labels sink onto
+            // the (pill-centred) lens. Shift the laid-out bar so
+            // the row's centre lands on the dock's centre (== the
+            // pill's centre). The fullscreen delta is 0 by
+            // construction, so fullscreen layout is untouched;
+            // the offset is recomputed from the laid-out position
+            // on every pass, so it never accumulates.
+            if (bar instanceof ViewGroup) {
+                ViewGroup bg = (ViewGroup) bar;
+                View row = null;
+                for (int i = 0; i < bg.getChildCount(); i++) {
+                    View ch = bg.getChildAt(i);
+                    if (ch.getVisibility() == VISIBLE && ch.getHeight() > 0) {
+                        row = ch;
+                        break;
+                    }
+                }
+                if (row != null) {
+                    int contentCenter = bar.getTop() + row.getTop()
+                            + row.getHeight() / 2;
+                    int delta = getHeight() / 2 - contentCenter;
+                    if (delta != 0
+                            && Math.abs(delta) <= bar.getHeight() / 2) {
+                        bar.offsetTopAndBottom(delta);
+                    }
+                }
+            }
             if (bar == null || lensIndex < 0) {
                 lens.setVisibility(GONE);
                 return;
@@ -3750,7 +3879,9 @@ public class TgBarProbeModule extends XposedModule {
         private volatile int gradDir;
         private volatile int gradStrengthPct;
         private volatile int gradBaseArgb;
-        private final float density;
+        // v2.4.11: mutable -- the dock pushes the window's current
+        // density in via setDensity() when the configuration changes.
+        private float density;
         private final RectF pillRect = new RectF();
         private boolean pathDirty = true;
         // v2.4.4 tuning scales (1.0 = the shipped strengths).
@@ -3767,6 +3898,13 @@ public class TgBarProbeModule extends XposedModule {
         void setTuningScales(float edge, float shadow) {
             edgeScale = edge;
             shadowScale = shadow;
+            invalidateSelf();
+        }
+
+        /** v2.4.11: follow the window's current density. */
+        void setDensity(float d) {
+            density = d;
+            pathDirty = true;
             invalidateSelf();
         }
 
