@@ -3376,7 +3376,9 @@ public class TgBarProbeModule extends XposedModule {
         private void snapIndicator(int idx) {
             float[] span = new float[2];
             spanFor(idx, span);
-            indLog("snap idx=" + idx + " span=[" + span[0] + "," + span[1] + "]");
+            indLog("snap idx=" + idx + " span=[" + span[0] + "," + span[1] + "]"
+                    + " cw=" + cellWidthPx() + " density=" + density
+                    + " oh=" + overhangCells() + " inset=" + endInsetCells());
             indInit = true;
             indL = indTargetL = span[0];
             indR = indTargetR = span[1];
@@ -3676,21 +3678,28 @@ public class TgBarProbeModule extends XposedModule {
             // (see constructor), so the negative span draws.
             float pinL = (LENS_END_GAP_DP - BAR_PADDING_DP) * density;
             float pinR = lens.getWidth() - pinL;
-            if (indTargetL <= inset + 0.001f) spanL = Math.max(spanL, pinL);
-            if (indTargetR >= n - inset - 0.001f) spanR = Math.min(spanR, pinR);
-            if (!indAnimating && indTargetL <= inset + 0.001f) spanL = pinL;
-            if (!indAnimating && indTargetR >= n - inset - 0.001f) spanR = pinR;
+            // Round 6: judge by target CELL, not inset -- with
+            // inset negative the old threshold (n-inset) sat
+            // past the last cell and the pin never engaged.
+            boolean pinLeft = indTargetL < 0.5f;
+            boolean pinRight = indTargetR > n - 0.5f;
+            if (pinLeft) spanL = Math.max(spanL, pinL);
+            if (pinRight) spanR = Math.min(spanR, pinR);
+            if (!indAnimating && pinLeft) spanL = pinL;
+            if (!indAnimating && pinRight) spanR = pinR;
             indicator.setSpan(spanL, spanR);
             indicator.setRadiusPx(Math.max(0f,
                     tuning.barHeightDp * density / 2f - gapPx));
             String diag = "lensDiag cw=" + cw + " density=" + density
-                    + " pillW=" + pillW + " spanPx=[" + spanL + "," + spanR
-                    + "] gapPx=" + gapPx + " pinL=" + pinL + " lensW=" + lens.getWidth() + " lensLeft=" + lens.getLeft() + " insetCells=" + inset
-                    + " target=[" + indTargetL + "," + indTargetR + "]";
+                    + " inset=" + inset + " oh=" + overhangCells()
+                    + " lensLeft=" + lens.getLeft() + " lensW=" + lens.getWidth()
+                    + " spanPx=[" + spanL + "," + spanR + "]"
+                    + " pinL=" + pinL + " pinR=" + pinR
+                    + " pinLeft=" + pinLeft + " pinRight=" + pinRight
+                    + " target=[" + indTargetL + "," + indTargetR + "] n=" + n;
             if (!diag.equals(lastLensDiag)) {
                 lastLensDiag = diag;
-                java.util.function.Consumer<String> c = sysLogger;
-                if (c != null) c.accept(diag);
+                indLog(diag);
             }
         }
 

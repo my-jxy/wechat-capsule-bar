@@ -91,3 +91,10 @@ cell 单位换算在真机上始终对不上（日志 inset +0.0341，公式应�
 落到 pill 上成 7dp。改钉 lens 局部坐标 -1dp（左）/ lensW+1dp（右）；
 lens 改 LAYER_TYPE_NONE 防负坐标被硬件层裁剪（dock 本就 clipChildren=false）。
 lensDiag 日志走 log()：tgbar-capsule.log（微信 externalFilesDir/TgBarProbe/ 与 filesDir/TgBarProbe/ 双写）+ logcat。
+
+## 第六轮（pin 触发条件修正）
+
+第五轮 pin 条件与 inset 比较，inset 为负时阈值越过末格、永不触发。
+改按目标格判定（indTargetL<0.5 钉左、indTargetR>n-0.5 钉右）；
+lensDiag 改走 indLog 并打全 cw/density/inset/oh/lensLeft/lensW/spanPx/pin 触发；
+snap 日志加 cw/density/oh/inset 查 inset 符号之谜。
