@@ -3894,7 +3894,35 @@ public class TgBarProbeModule extends XposedModule {
                 }
                 paint.setShader(gradient);
             }
+            // Round 9 soft glow: two expanding translucent
+            // shells under the fill (halo), then fill, then a
+            // 1px top-edge highlight. Geometry untouched --
+            // shells paint outside the span but inside the
+            // 3dp gap, fading before the pill edge.
+            int glowBase = colorTop;
+            for (int i = 2; i >= 1; i--) {
+                float grow = i * h * 0.045f;
+                paint.setShader(null);
+                paint.setColor((glowBase & 0x00FFFFFF)
+                        | ((i == 2 ? 0x14 : 0x26) << 24));
+                canvas.drawRoundRect(spanL - grow, -grow, spanR + grow,
+                        h + grow, radius + grow, radius + grow, paint);
+            }
+            if (colorTop == colorBottom) {
+                paint.setShader(null);
+                paint.setColor(colorTop);
+            } else {
+                paint.setShader(gradient);
+            }
             canvas.drawRoundRect(spanL, 0f, spanR, h, radius, radius, paint);
+            paint.setShader(null);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(Math.max(1f, h * 0.02f));
+            paint.setColor(0x59FFFFFF);
+            float hi = paint.getStrokeWidth() / 2f;
+            canvas.drawRoundRect(spanL + hi, hi, spanR - hi, h - hi,
+                    radius - hi, radius - hi, paint);
+            paint.setStyle(Paint.Style.FILL);
         }
 
         @Override
@@ -4165,7 +4193,7 @@ public class TgBarProbeModule extends XposedModule {
             int sheen = dark ? GLASS_HIGHLIGHT_DARK : GLASS_HIGHLIGHT_LIGHT;
             if (styleSys) {
                 sheen = (sheen & 0x00FFFFFF)
-                        | ((int) ((sheen >>> 24) * 0.35f) << 24);
+                        | ((int) ((sheen >>> 24) * 0.8f) << 24);
             }
             highlightPaint.setShader(new LinearGradient(0, pillRect.top, 0,
                     pillRect.top + pillRect.height() * 0.55f,
@@ -4184,7 +4212,7 @@ public class TgBarProbeModule extends XposedModule {
             // The true edge light is a shader with direction and
             // reflection terms; a stroke gradient is the closest
             // stock-canvas approximation (see BUILD-NOTES).
-            float edgeW = Math.max(1f, 0.8f * density);
+            float edgeW = Math.max(1f, 1.0f * density);
             edgePaint.setStrokeWidth(edgeW);
             float inset = edgeW / 2f;
             RectF edge = new RectF(pillRect.left + inset, pillRect.top + inset,
@@ -4203,13 +4231,13 @@ public class TgBarProbeModule extends XposedModule {
             // a bare glass pill wants).
             edgePaint.setShader(null);
             edgePaint.setColor(scaleAlpha(
-                    styleSys ? 0x0DFFFFFF : 0x1AFFFFFF, edgeScale));
+                    styleSys ? 0x14FFFFFF : 0x1AFFFFFF, edgeScale));
             canvas.drawRoundRect(edge, edgeR, edgeR, edgePaint);
             int edgeTop = scaleAlpha(styleSys
-                    ? (dark ? 0x26FFFFFF : 0x30FFFFFF)
+                    ? (dark ? 0x66FFFFFF : 0x59FFFFFF)
                     : (dark ? 0x66FFFFFF : 0x80FFFFFF), edgeScale);
             int edgeBot = scaleAlpha(
-                    styleSys ? 0x0AFFFFFF : 0x14FFFFFF, edgeScale);
+                    styleSys ? 0x14FFFFFF : 0x14FFFFFF, edgeScale);
             edgePaint.setShader(new LinearGradient(0, edge.top, 0, edge.bottom,
                     new int[]{edgeTop, 0x00FFFFFF, edgeBot},
                     new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
