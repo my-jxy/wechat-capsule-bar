@@ -3676,7 +3676,7 @@ public class TgBarProbeModule extends XposedModule {
             // at gap-padding = -1dp instead; the dock has
             // clipChildren=false and the lens layer is NONE
             // (see constructor), so the negative span draws.
-            float pinL = (LENS_END_GAP_DP - BAR_PADDING_DP) * density;
+            float pinL = LENS_END_GAP_DP * density; // round7: lens origin IS pill edge
             float pinR = lens.getWidth() - pinL;
             // Round 6: judge by target CELL, not inset -- with
             // inset negative the old threshold (n-inset) sat

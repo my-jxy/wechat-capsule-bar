@@ -98,3 +98,11 @@ lensDiag 日志走 log()：tgbar-capsule.log（微信 externalFilesDir/TgBarProb
 改按目标格判定（indTargetL<0.5 钉左、indTargetR>n-0.5 钉右）；
 lensDiag 改走 indLog 并打全 cw/density/inset/oh/lensLeft/lensW/spanPx/pin 触发；
 snap 日志加 cw/density/oh/inset 查 inset 符号之谜。
+
+## 第七轮（pin 公式修正）
+
+前六轮缝宽不动的真根因在构建：安装包缺 META-INF/xposed 三件套，
+Vector 一直跑内存缓存旧代码（主号已补齐重装 v29 并确认新日志）。
+第六轮实测 lensDiag 证实 lens 原点即 pill 左缘，未钉 spanL 本就是 3dp，
+pin 多减了 BAR_PADDING 把左缘钉到框外 1dp。改 pinL=GAP*density（+8.7px），
+pinR=lensW-pinL；判定与日志保留。后续构建务必确认 APK 含 META-INF/xposed 三文件。
