@@ -1,0 +1,56 @@
+# TgBar Miuix 玻璃浮动栏视觉改版 — 参数对照表
+
+基线：v0.24.1（1ac0766）+ docs-miuix-params.md（80a1063）。
+分支：xiaohao/tgbar-miuix。只改视觉，不动注入锚点、不动模糊机制
+（现行系统跨窗口模糊保留，未切换 BackgroundBlurDrawable 进程内方案——
+注：现行实现本就经 ViewRootImpl 创建该 drawable，本轮未动其创建/配置路径）。
+
+重要背景：v2.4 起大部分 Miuix 参数已落地（栏高/指示器/弹簧/阴影/描边），
+v0.24.0 又冻结了小柠檬日常调校的默认值。本轮只补真正缺的项，
+不回滚已调校定版的数值——逐项如下。
+
+## 本轮改动
+
+| 项 | 旧值 | 新值 | 代码位置 |
+|---|---|---|---|
+| 栏体材质混色（浅） | 单层 flat tint（用户调校默认 #FFFFFF×80%） | 在 tint 之上叠 puredThinGlass 三层：#05000000 DARKEN（表内 PlusDarker，Android 无此模式取最近似）/ #99FFFFFF SOFT_LIGHT / #66FFFFFF HARD_LIGHT | TgBarProbeModule.java `BLEND_LIGHT` + GlassDockDrawable.draw() blend veil |
+| 栏体材质混色（深） | 单层 flat tint（#333333×65%） | 三层：#1A000000 DARKEN / #66565656 LUMINOSITY / #993F3F3F OVERLAY | 同上 `BLEND_DARK` |
+| 混色隔离 | 无 | 玻璃面（模糊 drawable/回退面 + 混色层）画进 saveLayer，混合模式只作用于栏面，不污染胶囊外页面像素；API<29 跳过混色层回退旧观感 | GlassDockDrawable.draw() |
+| 无 backdrop 回退面色 | 浅 #F9F9F9 / 深 #2E2E2E | Miuix surfaceContainer：浅 #FFFFFF / 深 #242424（§1.2/§1.5） | `SURFACE_LIGHT` / `SURFACE_DARK` |
+
+## 核对后已对齐、无需改动（v2.4 已落地）
+
+| 项 | Miuix 值 | 现值 | 位置 |
+|---|---|---|---|
+| 栏高 | 54dp | 54dp（可调，默认 54.0） | BAR_HEIGHT_DP / DEF_BAR_HEIGHT_DP_X10 |
+| 左右边距 | 24dp（示例） | 24dp | EDGE_MARGIN_DP |
+| 底部边距 | inset≤16→20dp 等分段规则 | 同规则，默认 20dp | miuixBottomTargetPx / DEF_BOTTOM_DP_X10 |
+| 指示器高 | 48dp（上下内缩 3dp） | 48dp | LENS_HEIGHT_DP |
+| 指示器水平外延 | 每侧 5dp | 5dp，且两端 clamp 留 7dp 缝不顶框（小柠檬要求，保留） | LENS_OVERHANG_DP / LENS_END_GAP_DP / spanFor |
+| 背景模糊半径 | 20dp | 20dp（可调） | SYS_BLUR_DP / DEF_BLUR_DP_X10 |
+| 阴影 | Float：黑 5%、≈8dp、无偏移 | 同（浅色系统玻璃 9%/10dp 为真机观感修正，保留） | GlassDockDrawable.draw() shadow |
+| 描边 | 0.8dp 白 10% + 双向边缘光（主光白 50%浅/40%深） | 0.8dp 两遍近似，系统玻璃下按真机观感压到耳语级（5% / 19%·15% / 4%），保留 | GlassDockDrawable.draw() edge |
+| 指示器弹簧 | 前缘 ζ0.7/0.4s(k≈247)、后缘 ζ0.75/0.5s(k≈158)、拖动 ζ1.0/0.15s(k≈1755) | 逐项相同 | SPRING_* |
+| 指示器填充 | tint×浅6%/深12% | 已按官方真机采样改实：浅 #DCDCDC×67% / 深 #525252×67%（§8 结论，保留不回滚） | DEF_LENS_* |
+
+## 有意不改（注明理由）
+
+| 项 | Miuix 值 | 现值 | 理由 |
+|---|---|---|---|
+| 内容水平内边距 | 8dp | 4dp | 改 8dp 后指示器外延 5dp 使两端只剩 3dp 缝，违反「到两端留缝」既有要求（现 clamp 保证 7dp）；如要 8dp 需同步收窄指示器，属形态决策，待小柠檬定 |
+| 图标 25dp / 标签 11dp | 25 / 11 | 微信原生 | 模块不重绘图标标签（参数表 §2 已注明只作参考） |
+| 按压 alpha 0.6 / 指示器按压填充 浅16%/深26% | — | 无 | 需新增触摸监听挂到微信原生 tab 上，有干扰注入/点击的风险，超出「只改视觉参数」；如要做建议单独一轮真机验证 |
+| squircle 连续角（Smoothing=1） | 全胶囊 squircle | 全胶囊圆角（半径=半高） | 模糊 drawable 圆角与自绘路径需同步换 superellipse，观感差小、回归面大，本轮不动 |
+| shader 材质内参（§1.3 折射/边缘光/光向） | — | 无 | 需运行时 shader 管线，现架构给不了（参数表 §8.3 已定性） |
+| 栏显隐弹簧/自模糊 18dp、tint tween 150ms | §1.6 | 现有显隐逻辑 | 动显隐属行为层，非纯视觉参数，本轮不动 |
+
+## 验收提示（主号真机比对时看）
+
+- 浅色：混色层应让栏面带灰阶乳感、压住背后彩色内容；若过灰/过闷，
+  先调 BLEND_LIGHT 第 2/3 层 alpha，不要动用户 tint 默认值。
+- 深色：Luminosity+Overlay 两层可能让栏面发灰发雾；若过雾，降第 3 层 alpha。
+- saveLayer 每帧多一层离屏合成，注意滑动帧率；如掉帧可只在 sysDrawable
+  存在时开层（回退面是静态渐变，混色收益小）。
+- 本机无 Android SDK，未本地编译；javac 语法仅靠人工核对（BlendMode 为
+  API 29+ 类，minSdk 26 设备靠 SDK_INT 守卫跳过，但类引用本身在
+  API<29 上仅当执行到该分支才解析——守卫保证不执行）。

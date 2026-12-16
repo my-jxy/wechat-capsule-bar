@@ -7,6 +7,7 @@ import android.content.Context;
 import android.content.res.Configuration;
 import android.database.ContentObserver;
 import android.database.Cursor;
+import android.graphics.BlendMode;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
@@ -633,9 +634,11 @@ public class TgBarProbeModule extends XposedModule {
     private static final float SPRING_BACK_Z = 0.75f;
     private static final float SPRING_DRAG_K = 1755f;
     private static final float SPRING_DRAG_Z = 1.0f;
-    private static final int SURFACE_DARK = 0xFF2E2E2E;
+    // Fallback/no-backdrop surface = Miuix surfaceContainer
+    // (miuix-params.md 1.2/1.5): light #FFFFFF, dark #242424.
+    private static final int SURFACE_DARK = 0xFF242424;
     private static final int LENS_DARK = 0xFF404040;
-    private static final int SURFACE_LIGHT = 0xFFF9F9F9;
+    private static final int SURFACE_LIGHT = 0xFFFFFFFF;
     private static final int LENS_LIGHT = 0xFFE6E6E6;   // approx of surfaceContainerHighest (light)
 
     // Specular top highlight (white, fading out by ~55% of pill
@@ -688,6 +691,19 @@ public class TgBarProbeModule extends XposedModule {
     // step above the dark page instead of a near-black veil.
     private static final int SYS_TINT_LIGHT = 0x94DCDCDC;   // #DCDCDC x 58%
     private static final int SYS_TINT_DARK = 0xA6333333;    // #333333 x 65%
+    // Miuix puredThinGlass three blend layers (miuix-params.md
+    // 1.2), drawn as a veil over the blurred backdrop inside an
+    // isolated layer so the blend modes act on the glass face
+    // only, never on the page around the pill. Layer 1 is
+    // PlusDarker in the table; Android BlendMode has no
+    // PlusDarker, DARKEN is the closest stock mode (both only
+    // ever pull the backdrop down by the layer colour).
+    // Light: #05000000 PlusDarker / #99FFFFFF SoftLight /
+    //        #66FFFFFF HardLight.
+    // Dark:  #1A000000 PlusDarker / #66565656 Luminosity /
+    //        #993F3F3F Overlay.
+    private static final int[] BLEND_LIGHT = {0x05000000, 0x99FFFFFF, 0x66FFFFFF};
+    private static final int[] BLEND_DARK = {0x1A000000, 0x66565656, 0x993F3F3F};
 
     // ---------------------------------------------------------------
     // v2.4.4: user tuning ("parameter-open" build, her call
@@ -3864,6 +3880,7 @@ public class TgBarProbeModule extends XposedModule {
         private final Paint highlightPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint edgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint gradPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint blendPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private boolean dark;
         // v2.4.7: always true now (the system glass is the
         // only material); kept as a field because draw() keys
@@ -3995,6 +4012,12 @@ public class TgBarProbeModule extends XposedModule {
             canvas.drawRoundRect(pillRect, radius, radius, shadowPaint);
             shadowPaint.clearShadowLayer();
 
+            // Isolated layer for the glass face: the Miuix blend
+            // veil below must composite against the blurred
+            // backdrop (or fallback face) only. Without the
+            // layer, SoftLight/HardLight would also blend with
+            // whatever page pixels sit under the pill's corners.
+            int faceLayer = canvas.saveLayer(pillRect, null);
             if (styleSys && sysDrawable != null) {
                 // Sys glass: the compositor blurs whatever sits
                 // behind this region of the window, live -- no
@@ -4023,6 +4046,26 @@ public class TgBarProbeModule extends XposedModule {
                 canvas.drawRoundRect(pillRect, radius, radius, fillPaint);
                 fillPaint.setShader(null);
             }
+            // Miuix puredThinGlass blend veil (miuix-params.md
+            // 1.2): three layers, light and dark sets both
+            // landed. BlendMode needs API 29+; below that the
+            // veil is skipped and the flat tint stands alone
+            // (the pre-existing look, no regression).
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                int[] layers = dark ? BLEND_DARK : BLEND_LIGHT;
+                BlendMode[] modes = dark
+                        ? new BlendMode[]{BlendMode.DARKEN,
+                                BlendMode.LUMINOSITY, BlendMode.OVERLAY}
+                        : new BlendMode[]{BlendMode.DARKEN,
+                                BlendMode.SOFT_LIGHT, BlendMode.HARD_LIGHT};
+                for (int i = 0; i < layers.length; i++) {
+                    blendPaint.setColor(layers[i]);
+                    blendPaint.setBlendMode(modes[i]);
+                    canvas.drawRoundRect(pillRect, radius, radius, blendPaint);
+                }
+                blendPaint.setBlendMode(null);
+            }
+            canvas.restoreToCount(faceLayer);
             // v2.4.7 gradient layer: a linear shade over the
             // tint (over the live blur when there is one, over
             // the fallback face when there is not). The blur
