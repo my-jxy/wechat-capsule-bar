@@ -3902,35 +3902,9 @@ public class TgBarProbeModule extends XposedModule {
                 }
                 paint.setShader(gradient);
             }
-            // Round 9 soft glow: two expanding translucent
-            // shells under the fill (halo), then fill, then a
-            // 1px top-edge highlight. Geometry untouched --
-            // shells paint outside the span but inside the
-            // 3dp gap, fading before the pill edge.
-            int glowBase = colorTop;
-            for (int i = 2; i >= 1; i--) {
-                float grow = i * h * 0.045f;
-                paint.setShader(null);
-                paint.setColor((glowBase & 0x00FFFFFF)
-                        | ((i == 2 ? 0x14 : 0x26) << 24));
-                canvas.drawRoundRect(spanL - grow, -grow, spanR + grow,
-                        h + grow, radius + grow, radius + grow, paint);
-            }
-            if (colorTop == colorBottom) {
-                paint.setShader(null);
-                paint.setColor(colorTop);
-            } else {
-                paint.setShader(gradient);
-            }
+            // Round 13: outer glow shells + top highlight ring
+            // removed at her request -- fill only, clean edge.
             canvas.drawRoundRect(spanL, 0f, spanR, h, radius, radius, paint);
-            paint.setShader(null);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(Math.max(1f, h * 0.02f));
-            paint.setColor(0x59FFFFFF);
-            float hi = paint.getStrokeWidth() / 2f;
-            canvas.drawRoundRect(spanL + hi, hi, spanR - hi, h - hi,
-                    radius - hi, radius - hi, paint);
-            paint.setStyle(Paint.Style.FILL);
         }
 
         @Override
