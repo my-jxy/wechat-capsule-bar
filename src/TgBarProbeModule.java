@@ -702,8 +702,8 @@ public class TgBarProbeModule extends XposedModule {
     //        #66FFFFFF HardLight.
     // Dark:  #1A000000 PlusDarker / #66565656 Luminosity /
     //        #993F3F3F Overlay.
-    private static final int[] BLEND_LIGHT = {0x05000000, 0x99FFFFFF, 0x66FFFFFF};
-    private static final int[] BLEND_DARK = {0x1A000000, 0x66565656, 0x993F3F3F};
+    private static final int[] BLEND_LIGHT = {0x03000000, 0x4DFFFFFF, 0x33FFFFFF};
+    private static final int[] BLEND_DARK = {0x0D000000, 0x33565656, 0x4D3F3F3F};
 
     // ---------------------------------------------------------------
     // v2.4.4: user tuning ("parameter-open" build, her call
@@ -3124,7 +3124,7 @@ public class TgBarProbeModule extends XposedModule {
             // On its own layer, an indicator frame re-renders
             // only one round rect; the dock layer stays cached
             // and is merely re-composited.
-            lens.setLayerType(LAYER_TYPE_NONE, null); // round5: negative span must draw
+            lens.setLayerType(LAYER_TYPE_HARDWARE, null); // round8: restore (span all-positive now)
             addView(lens, new FrameLayout.LayoutParams(0, 0));
             setMinimumHeight(Math.round(tuning.barHeightDp * density)
                     + 2 * Math.round(ROOM_DP * density));
@@ -4085,7 +4085,12 @@ public class TgBarProbeModule extends XposedModule {
             // backdrop (or fallback face) only. Without the
             // layer, SoftLight/HardLight would also blend with
             // whatever page pixels sit under the pill's corners.
-            int faceLayer = canvas.saveLayer(pillRect, null);
+            // Round 8: NO saveLayer here. Round 1 wrapped the
+            // face in an offscreen layer for the blend veil;
+            // the sys cross-window blur drawable inside an
+            // offscreen layer loses its backdrop sampling and
+            // the soft glass went flat (user report). Draw
+            // straight to the window canvas like v0.24 did.
             if (styleSys && sysDrawable != null) {
                 // Sys glass: the compositor blurs whatever sits
                 // behind this region of the window, live -- no
@@ -4133,7 +4138,6 @@ public class TgBarProbeModule extends XposedModule {
                 }
                 blendPaint.setBlendMode(null);
             }
-            canvas.restoreToCount(faceLayer);
             // v2.4.7 gradient layer: a linear shade over the
             // tint (over the live blur when there is one, over
             // the fallback face when there is not). The blur

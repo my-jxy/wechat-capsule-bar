@@ -106,3 +106,11 @@ Vector 一直跑内存缓存旧代码（主号已补齐重装 v29 并确认新�
 第六轮实测 lensDiag 证实 lens 原点即 pill 左缘，未钉 spanL 本就是 3dp，
 pin 多减了 BAR_PADDING 把左缘钉到框外 1dp。改 pinL=GAP*density（+8.7px），
 pinR=lensW-pinL；判定与日志保留。后续构建务必确认 APK 含 META-INF/xposed 三文件。
+
+## 第八轮（找回柔光玻璃，几何不动）
+
+对照 v0.24.1 原版：玻璃感来自系统跨窗口模糊 drawable 直绘窗口画布
++ lens 硬件层。第一轮把栏面包进 saveLayer 离屏层做混色，模糊 drawable
+在离屏层里失去背景采样，柔光变平；第五轮 lens 去硬件层雪上加霜。
+改：去掉 saveLayer 直绘（回原版路径）、lens 恢复 LAYER_TYPE_HARDWARE、
+三层混色 alpha 减半保通透（深浅两套保留）。pin/inset/半径/外延未动。
