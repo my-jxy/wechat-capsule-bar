@@ -77,3 +77,10 @@ lens 视图只覆盖网格；两端 span 左边缘落在 lens 坐标负区（网
 改法：lens 视图改为覆盖整个 pill 矩形，span 以 pill 为原点绘制
 （网格原点偏移 BAR_PADDING_DP 显式加上），两端 clamp 的 3dp 内缩
 字面落画：横向=纵向=3dp，半径差恒 3dp，圆心重合。
+
+## 第四轮（像素级定版）
+
+cell 单位换算在真机上始终对不上（日志 inset +0.0341，公式应为负），
+不再绕：端格静止时指示器外侧边直接钉 pillEdge ∓ 3dp*density 像素线，
+动画中到达该线后 squash；圆角半径显式 = pillHeightPx/2 − 3dp*density；
+新增 lensDiag 日志（cw/density/pillW/spanPx/gapPx/insetCells/target）。

@@ -2917,6 +2917,7 @@ public class TgBarProbeModule extends XposedModule {
         private Drawable sysDrawable;
         private final List<String> pendingSysLogs = new ArrayList<>();
         java.util.function.Consumer<String> sysLogger;
+        private String lastLensDiag;
         // v2.4.4: the live tuning snapshot (the module replaces
         // it wholesale via applyTuning). Starts at defaults --
         // which are the v2.4.3 values plus the translucent lens
@@ -3654,7 +3655,35 @@ public class TgBarProbeModule extends XposedModule {
             // 4dp + (-1dp) = 3dp inside the pill edge -- the
             // same 3dp as the vertical inset, concentric.
             float origin = BAR_PADDING_DP * density;
-            indicator.setSpan(origin + l * cw, origin + r * cw);
+            float spanL = origin + l * cw;
+            float spanR = origin + r * cw;
+            // Round 4, pixel-level pinning: cell-unit geometry
+            // kept missing the 3dp end inset on device (log
+            // inset +0.0341 vs formula-negative), so when the
+            // resting target is an end cell, pin the outer
+            // edge straight to pillEdge -/+ 3dp in px, no cell
+            // conversion. Mid-flight the pin only engages once
+            // the drawn edge reaches the line (squash), exactly
+            // like the clamp it replaces.
+            float gapPx = LENS_END_GAP_DP * density;
+            float pillW = Math.max(0f, getWidth() - 2f * ROOM_DP * density);
+            if (indTargetL <= inset + 0.001f) spanL = Math.max(spanL, gapPx);
+            if (indTargetR >= n - inset - 0.001f) spanR = Math.min(spanR, pillW - gapPx);
+            // At rest on an end cell, snap exactly onto the line.
+            if (!indAnimating && indTargetL <= inset + 0.001f) spanL = gapPx;
+            if (!indAnimating && indTargetR >= n - inset - 0.001f) spanR = pillW - gapPx;
+            indicator.setSpan(spanL, spanR);
+            indicator.setRadiusPx(Math.max(0f,
+                    tuning.barHeightDp * density / 2f - gapPx));
+            String diag = "lensDiag cw=" + cw + " density=" + density
+                    + " pillW=" + pillW + " spanPx=[" + spanL + "," + spanR
+                    + "] gapPx=" + gapPx + " insetCells=" + inset
+                    + " target=[" + indTargetL + "," + indTargetR + "]";
+            if (!diag.equals(lastLensDiag)) {
+                lastLensDiag = diag;
+                java.util.function.Consumer<String> c = sysLogger;
+                if (c != null) c.accept(diag);
+            }
         }
 
         View barChild() {
@@ -3806,6 +3835,13 @@ public class TgBarProbeModule extends XposedModule {
     private static class IndicatorDrawable extends Drawable {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private float spanL, spanR;      // px, lens-view coordinates
+        private float radiusPx = -1f;   // explicit concentric radius
+
+        void setRadiusPx(float r) {
+            if (Math.abs(r - radiusPx) < 0.5f) return;
+            radiusPx = r;
+            invalidateSelf();
+        }
         private int colorTop, colorBottom;
         private Shader gradient;
         private int gradientHeight = -1;
@@ -3829,7 +3865,7 @@ public class TgBarProbeModule extends XposedModule {
             Rect b = getBounds();
             float h = b.height();
             if (h <= 0f || spanR - spanL < 1f) return;
-            float radius = h / 2f;
+            float radius = radiusPx > 0f ? Math.min(radiusPx, h / 2f) : h / 2f;
             if (colorTop == colorBottom) {
                 paint.setShader(null);
                 paint.setColor(colorTop);
