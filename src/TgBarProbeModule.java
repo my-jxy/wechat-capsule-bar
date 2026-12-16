@@ -7,7 +7,6 @@ import android.content.Context;
 import android.content.res.Configuration;
 import android.database.ContentObserver;
 import android.database.Cursor;
-import android.graphics.BlendMode;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
@@ -634,11 +633,9 @@ public class TgBarProbeModule extends XposedModule {
     private static final float SPRING_BACK_Z = 0.75f;
     private static final float SPRING_DRAG_K = 1755f;
     private static final float SPRING_DRAG_Z = 1.0f;
-    // Fallback/no-backdrop surface = Miuix surfaceContainer
-    // (miuix-params.md 1.2/1.5): light #FFFFFF, dark #242424.
-    private static final int SURFACE_DARK = 0xFF242424;
+    private static final int SURFACE_DARK = 0xFF2E2E2E;
     private static final int LENS_DARK = 0xFF404040;
-    private static final int SURFACE_LIGHT = 0xFFFFFFFF;
+    private static final int SURFACE_LIGHT = 0xFFF9F9F9;
     private static final int LENS_LIGHT = 0xFFE6E6E6;   // approx of surfaceContainerHighest (light)
 
     // Specular top highlight (white, fading out by ~55% of pill
@@ -674,7 +671,7 @@ public class TgBarProbeModule extends XposedModule {
     // classes reference the constant as a stored default.
     static final String STYLE_SYS_GLASS = "sys_glass";
     // Miuix BlurDefaults radius (miuix-params.md 1.2/1.3): 20dp.
-    private static final float SYS_BLUR_DP = 80f; // round10: whole-bar strong gaussian
+    private static final float SYS_BLUR_DP = 20f;
     // v2.4.2 sys-glass tints -- the "milky" pass (miuix-params.md
     // ch.8). v2.4's light tint was plain white at 55%: white over
     // a white page is a zero-step surface (#F1F1F1..#FFFFFF
@@ -691,19 +688,6 @@ public class TgBarProbeModule extends XposedModule {
     // step above the dark page instead of a near-black veil.
     private static final int SYS_TINT_LIGHT = 0x94DCDCDC;   // #DCDCDC x 58%
     private static final int SYS_TINT_DARK = 0xA6333333;    // #333333 x 65%
-    // Miuix puredThinGlass three blend layers (miuix-params.md
-    // 1.2), drawn as a veil over the blurred backdrop inside an
-    // isolated layer so the blend modes act on the glass face
-    // only, never on the page around the pill. Layer 1 is
-    // PlusDarker in the table; Android BlendMode has no
-    // PlusDarker, DARKEN is the closest stock mode (both only
-    // ever pull the backdrop down by the layer colour).
-    // Light: #05000000 PlusDarker / #99FFFFFF SoftLight /
-    //        #66FFFFFF HardLight.
-    // Dark:  #1A000000 PlusDarker / #66565656 Luminosity /
-    //        #993F3F3F Overlay.
-    private static final int[] BLEND_LIGHT = {0x03000000, 0x4DFFFFFF, 0x33FFFFFF};
-    private static final int[] BLEND_DARK = {0x0D000000, 0x33565656, 0x4D3F3F3F};
 
     // ---------------------------------------------------------------
     // v2.4.4: user tuning ("parameter-open" build, her call
@@ -761,10 +745,10 @@ public class TgBarProbeModule extends XposedModule {
     // written during tuning keep the values they were
     // effectively running at.
     static final int DEF_TINT_LIGHT_COLOR = 0xFFFFFF;
-    static final int DEF_TINT_LIGHT_ALPHA = 235;            // ~92% (round12)
+    static final int DEF_TINT_LIGHT_ALPHA = 203;            // ~80%
     static final int DEF_TINT_DARK_COLOR = 0x333333;
-    static final int DEF_TINT_DARK_ALPHA = 0xE6;            // 90% (round12)
-    static final int DEF_BLUR_DP_X10 = 800;                 // 80.0dp (round11)
+    static final int DEF_TINT_DARK_ALPHA = 0xA6;            // 65%
+    static final int DEF_BLUR_DP_X10 = 200;                 // 20.0dp
     static final int DEF_LENS_LIGHT_COLOR = 0xDCDCDC;
     static final int DEF_LENS_LIGHT_ALPHA = 170;            // ~67%
     static final int DEF_LENS_DARK_COLOR = 0x525252;
@@ -817,11 +801,8 @@ public class TgBarProbeModule extends XposedModule {
         }
 
         int argbTint(boolean dark) {
-            // Round 12: alpha floor so stored tuning cannot
-            // reopen text legibility through the capsule.
-            int a = dark ? Math.max(0xE6, tintDarkAlpha)
-                    : Math.max(235, tintLightAlpha);
-            return (a << 24) | (dark ? tintDarkColor : tintLightColor);
+            return dark ? (tintDarkAlpha << 24) | tintDarkColor
+                    : (tintLightAlpha << 24) | tintLightColor;
         }
 
         int argbLens(boolean dark) {
@@ -2612,7 +2593,7 @@ public class TgBarProbeModule extends XposedModule {
         t.tintDarkAlpha = clampInt(tuningInt(vals, KEY_TINT_DARK_ALPHA,
                 DEF_TINT_DARK_ALPHA), 0, 255);
         t.blurDp = clampDpX10(tuningInt(vals, KEY_BLUR_DP_X10,
-                DEF_BLUR_DP_X10), 0, 800);
+                DEF_BLUR_DP_X10), 0, 450);
         t.lensLightColor = tuningInt(vals, KEY_LENS_LIGHT_COLOR,
                 DEF_LENS_LIGHT_COLOR) & 0xFFFFFF;
         // The indicator may go faint but never fully invisible:
@@ -3127,7 +3108,7 @@ public class TgBarProbeModule extends XposedModule {
             // On its own layer, an indicator frame re-renders
             // only one round rect; the dock layer stays cached
             // and is merely re-composited.
-            lens.setLayerType(LAYER_TYPE_HARDWARE, null); // round8: restore (span all-positive now)
+            lens.setLayerType(LAYER_TYPE_HARDWARE, null);
             addView(lens, new FrameLayout.LayoutParams(0, 0));
             setMinimumHeight(Math.round(tuning.barHeightDp * density)
                     + 2 * Math.round(ROOM_DP * density));
@@ -3263,12 +3244,7 @@ public class TgBarProbeModule extends XposedModule {
             // v2.4.4: radius / tint / corner all come from the
             // tuning snapshot (defaults = the v2.4.3 SYS_BLUR_DP
             // / SYS_TINT_* / BAR_HEIGHT_DP values).
-            // Round 10: floor at 40dp so a stored 20dp tuning
-            // cannot defeat the strong whole-bar blur; the
-            // user asked for background text dissolved into
-            // colour blocks across the WHOLE capsule.
-            float effBlurDp = Math.max(60f, tuning.blurDp);
-            int radiusPx = Math.round(effBlurDp * density);
+            int radiusPx = Math.round(tuning.blurDp * density);
             String r1 = invokeSetter(d, "setBlurRadius",
                     new Class<?>[]{int.class}, radiusPx);
             int tint = tuning.argbTint(dark);
@@ -3869,8 +3845,6 @@ public class TgBarProbeModule extends XposedModule {
                 }
                 paint.setShader(gradient);
             }
-            // Round 13: outer glow shells + top highlight ring
-            // removed at her request -- fill only, clean edge.
             canvas.drawRoundRect(spanL, 0f, spanR, h, radius, radius, paint);
         }
 
@@ -3925,7 +3899,6 @@ public class TgBarProbeModule extends XposedModule {
         private final Paint highlightPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint edgePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint gradPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint blendPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private boolean dark;
         // v2.4.7: always true now (the system glass is the
         // only material); kept as a field because draw() keys
@@ -4057,17 +4030,6 @@ public class TgBarProbeModule extends XposedModule {
             canvas.drawRoundRect(pillRect, radius, radius, shadowPaint);
             shadowPaint.clearShadowLayer();
 
-            // Isolated layer for the glass face: the Miuix blend
-            // veil below must composite against the blurred
-            // backdrop (or fallback face) only. Without the
-            // layer, SoftLight/HardLight would also blend with
-            // whatever page pixels sit under the pill's corners.
-            // Round 8: NO saveLayer here. Round 1 wrapped the
-            // face in an offscreen layer for the blend veil;
-            // the sys cross-window blur drawable inside an
-            // offscreen layer loses its backdrop sampling and
-            // the soft glass went flat (user report). Draw
-            // straight to the window canvas like v0.24 did.
             if (styleSys && sysDrawable != null) {
                 // Sys glass: the compositor blurs whatever sits
                 // behind this region of the window, live -- no
@@ -4096,25 +4058,6 @@ public class TgBarProbeModule extends XposedModule {
                 canvas.drawRoundRect(pillRect, radius, radius, fillPaint);
                 fillPaint.setShader(null);
             }
-            // Miuix puredThinGlass blend veil (miuix-params.md
-            // 1.2): three layers, light and dark sets both
-            // landed. BlendMode needs API 29+; below that the
-            // veil is skipped and the flat tint stands alone
-            // (the pre-existing look, no regression).
-            if (android.os.Build.VERSION.SDK_INT >= 29) {
-                int[] layers = dark ? BLEND_DARK : BLEND_LIGHT;
-                BlendMode[] modes = dark
-                        ? new BlendMode[]{BlendMode.DARKEN,
-                                BlendMode.LUMINOSITY, BlendMode.OVERLAY}
-                        : new BlendMode[]{BlendMode.DARKEN,
-                                BlendMode.SOFT_LIGHT, BlendMode.HARD_LIGHT};
-                for (int i = 0; i < layers.length; i++) {
-                    blendPaint.setColor(layers[i]);
-                    blendPaint.setBlendMode(modes[i]);
-                    canvas.drawRoundRect(pillRect, radius, radius, blendPaint);
-                }
-                blendPaint.setBlendMode(null);
-            }
             // v2.4.7 gradient layer: a linear shade over the
             // tint (over the live blur when there is one, over
             // the fallback face when there is not). The blur
@@ -4142,7 +4085,7 @@ public class TgBarProbeModule extends XposedModule {
             int sheen = dark ? GLASS_HIGHLIGHT_DARK : GLASS_HIGHLIGHT_LIGHT;
             if (styleSys) {
                 sheen = (sheen & 0x00FFFFFF)
-                        | ((int) ((sheen >>> 24) * 0.8f) << 24);
+                        | ((int) ((sheen >>> 24) * 0.35f) << 24);
             }
             highlightPaint.setShader(new LinearGradient(0, pillRect.top, 0,
                     pillRect.top + pillRect.height() * 0.55f,
@@ -4161,7 +4104,7 @@ public class TgBarProbeModule extends XposedModule {
             // The true edge light is a shader with direction and
             // reflection terms; a stroke gradient is the closest
             // stock-canvas approximation (see BUILD-NOTES).
-            float edgeW = Math.max(1f, 1.0f * density);
+            float edgeW = Math.max(1f, 0.8f * density);
             edgePaint.setStrokeWidth(edgeW);
             float inset = edgeW / 2f;
             RectF edge = new RectF(pillRect.left + inset, pillRect.top + inset,
@@ -4180,13 +4123,13 @@ public class TgBarProbeModule extends XposedModule {
             // a bare glass pill wants).
             edgePaint.setShader(null);
             edgePaint.setColor(scaleAlpha(
-                    styleSys ? 0x14FFFFFF : 0x1AFFFFFF, edgeScale));
+                    styleSys ? 0x0DFFFFFF : 0x1AFFFFFF, edgeScale));
             canvas.drawRoundRect(edge, edgeR, edgeR, edgePaint);
             int edgeTop = scaleAlpha(styleSys
-                    ? (dark ? 0x66FFFFFF : 0x59FFFFFF)
+                    ? (dark ? 0x26FFFFFF : 0x30FFFFFF)
                     : (dark ? 0x66FFFFFF : 0x80FFFFFF), edgeScale);
             int edgeBot = scaleAlpha(
-                    styleSys ? 0x14FFFFFF : 0x14FFFFFF, edgeScale);
+                    styleSys ? 0x0AFFFFFF : 0x14FFFFFF, edgeScale);
             edgePaint.setShader(new LinearGradient(0, edge.top, 0, edge.bottom,
                     new int[]{edgeTop, 0x00FFFFFF, edgeBot},
                     new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
