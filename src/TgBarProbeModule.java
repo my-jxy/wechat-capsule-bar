@@ -674,7 +674,7 @@ public class TgBarProbeModule extends XposedModule {
     // classes reference the constant as a stored default.
     static final String STYLE_SYS_GLASS = "sys_glass";
     // Miuix BlurDefaults radius (miuix-params.md 1.2/1.3): 20dp.
-    private static final float SYS_BLUR_DP = 50f; // round10: whole-bar strong gaussian
+    private static final float SYS_BLUR_DP = 80f; // round10: whole-bar strong gaussian
     // v2.4.2 sys-glass tints -- the "milky" pass (miuix-params.md
     // ch.8). v2.4's light tint was plain white at 55%: white over
     // a white page is a zero-step surface (#F1F1F1..#FFFFFF
@@ -761,10 +761,10 @@ public class TgBarProbeModule extends XposedModule {
     // written during tuning keep the values they were
     // effectively running at.
     static final int DEF_TINT_LIGHT_COLOR = 0xFFFFFF;
-    static final int DEF_TINT_LIGHT_ALPHA = 203;            // ~80%
+    static final int DEF_TINT_LIGHT_ALPHA = 217;            // ~85% (round11)
     static final int DEF_TINT_DARK_COLOR = 0x333333;
-    static final int DEF_TINT_DARK_ALPHA = 0xA6;            // 65%
-    static final int DEF_BLUR_DP_X10 = 500;                 // 50.0dp (round10)
+    static final int DEF_TINT_DARK_ALPHA = 0xBF;            // 75% (round11)
+    static final int DEF_BLUR_DP_X10 = 800;                 // 80.0dp (round11)
     static final int DEF_LENS_LIGHT_COLOR = 0xDCDCDC;
     static final int DEF_LENS_LIGHT_ALPHA = 170;            // ~67%
     static final int DEF_LENS_DARK_COLOR = 0x525252;
@@ -3264,7 +3264,7 @@ public class TgBarProbeModule extends XposedModule {
             // cannot defeat the strong whole-bar blur; the
             // user asked for background text dissolved into
             // colour blocks across the WHOLE capsule.
-            float effBlurDp = Math.max(40f, tuning.blurDp);
+            float effBlurDp = Math.max(60f, tuning.blurDp);
             int radiusPx = Math.round(effBlurDp * density);
             String r1 = invokeSetter(d, "setBlurRadius",
                     new Class<?>[]{int.class}, radiusPx);
