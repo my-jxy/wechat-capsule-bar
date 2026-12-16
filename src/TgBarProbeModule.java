@@ -1683,7 +1683,6 @@ public class TgBarProbeModule extends XposedModule {
             blp.setMargins(innerPx, 0, innerPx, 0);
             blp.gravity = Gravity.CENTER_VERTICAL;
             dock.addBar(bar, blp);
-            scaleTabIcons(bar);
             dock.setTabCount(tabCount);
             dock.restyle(bar);
             int idx = curIdxOf(bar);
@@ -2290,59 +2289,6 @@ public class TgBarProbeModule extends XposedModule {
             return "ColorDrawable #" + Integer.toHexString(((ColorDrawable) bg).getColor());
         }
         return bg.getClass().getName();
-    }
-
-    /**
-     * Round 2 trial: scale each tab's icon view 1.15x toward
-     * the Miuix 25dp icon size. Only the LARGEST ImageView in
-     * each tab root is scaled (badges/red dots are smaller
-     * siblings and stay put); scale is a pure view transform,
-     * layout and hit areas are untouched. RISK (flagged for
-     * acceptance): bitmap icons may soften, and a scaled icon
-     * can visually crowd its label/badge. Idempotent via tag.
-     */
-    private void scaleTabIcons(View bar) {
-        try {
-            if (!(bar instanceof ViewGroup)) return;
-            ViewGroup g = (ViewGroup) bar;
-            for (int i = 0; i < g.getChildCount(); i++) {
-                View ch = g.getChildAt(i);
-                if (!(ch instanceof LinearLayout)) continue;
-                ViewGroup row = (ViewGroup) ch;
-                for (int j = 0; j < row.getChildCount(); j++) {
-                    View icon = largestImageView(row.getChildAt(j));
-                    if (icon != null && icon.getTag() == null) {
-                        icon.setScaleX(1.15f);
-                        icon.setScaleY(1.15f);
-                        icon.setTag("tgbar-icon-scaled");
-                        log("iconScale: tab " + j + " icon "
-                                + icon.getClass().getName() + " scaled 1.15");
-                    }
-                }
-            }
-        } catch (Throwable t) {
-            logErr("scaleTabIcons", t);
-        }
-    }
-
-    private View largestImageView(View root) {
-        View best = null;
-        long bestArea = 0;
-        java.util.ArrayDeque<View> stack = new java.util.ArrayDeque<>();
-        stack.push(root);
-        while (!stack.isEmpty()) {
-            View v = stack.pop();
-            if (v instanceof android.widget.ImageView) {
-                long area = (long) Math.max(1, v.getWidth())
-                        * Math.max(1, v.getHeight());
-                if (area > bestArea) { bestArea = area; best = v; }
-            }
-            if (v instanceof ViewGroup) {
-                ViewGroup g = (ViewGroup) v;
-                for (int i = 0; i < g.getChildCount(); i++) stack.push(g.getChildAt(i));
-            }
-        }
-        return best;
     }
 
     private int tabCountOf(View bar) {
