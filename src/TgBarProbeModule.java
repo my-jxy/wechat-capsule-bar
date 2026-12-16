@@ -591,7 +591,7 @@ public class TgBarProbeModule extends XposedModule {
     // (v2.4) -> 18%/24% (v2.4.2) -> opaque solid grey (v2.4.3,
     // see LENS_FILL_* below).
     private static final float LENS_HEIGHT_DP = 48f;     // Miuix indicator height
-    private static final float LENS_OVERHANG_DP = 5f;    // per-side cell overhang
+    private static final float LENS_OVERHANG_DP = 8f;    // per-side cell overhang (round 2: wider pill)
     // v2.4.2 (sys-glass "milky" pass, miuix-params.md ch.8):
     // the indicator fill is firmer than the Miuix table's base
     // values -- the official Calendar's sampled indicator is
@@ -624,7 +624,7 @@ public class TgBarProbeModule extends XposedModule {
     // spanFor/pushIndicatorSpan therefore clamp the span to
     // rest LENS_END_GAP_DP inside the pill edges; middle cells
     // (whose spans never reach the clamp) are untouched.
-    private static final float LENS_END_GAP_DP = 7f;
+    private static final float LENS_END_GAP_DP = 3f;     // = vertical inset: concentric curves
     // Indicator springs (miuix-params.md 1.6, Folme zeta /
     // response; stiffness = (2pi/response)^2): front edge
     // 0.7/0.4s, back edge 0.75/0.5s, drag follow 1.0/0.15s.
@@ -1683,6 +1683,7 @@ public class TgBarProbeModule extends XposedModule {
             blp.setMargins(innerPx, 0, innerPx, 0);
             blp.gravity = Gravity.CENTER_VERTICAL;
             dock.addBar(bar, blp);
+            scaleTabIcons(bar);
             dock.setTabCount(tabCount);
             dock.restyle(bar);
             int idx = curIdxOf(bar);
@@ -2289,6 +2290,59 @@ public class TgBarProbeModule extends XposedModule {
             return "ColorDrawable #" + Integer.toHexString(((ColorDrawable) bg).getColor());
         }
         return bg.getClass().getName();
+    }
+
+    /**
+     * Round 2 trial: scale each tab's icon view 1.15x toward
+     * the Miuix 25dp icon size. Only the LARGEST ImageView in
+     * each tab root is scaled (badges/red dots are smaller
+     * siblings and stay put); scale is a pure view transform,
+     * layout and hit areas are untouched. RISK (flagged for
+     * acceptance): bitmap icons may soften, and a scaled icon
+     * can visually crowd its label/badge. Idempotent via tag.
+     */
+    private void scaleTabIcons(View bar) {
+        try {
+            if (!(bar instanceof ViewGroup)) return;
+            ViewGroup g = (ViewGroup) bar;
+            for (int i = 0; i < g.getChildCount(); i++) {
+                View ch = g.getChildAt(i);
+                if (!(ch instanceof LinearLayout)) continue;
+                ViewGroup row = (ViewGroup) ch;
+                for (int j = 0; j < row.getChildCount(); j++) {
+                    View icon = largestImageView(row.getChildAt(j));
+                    if (icon != null && icon.getTag() == null) {
+                        icon.setScaleX(1.15f);
+                        icon.setScaleY(1.15f);
+                        icon.setTag("tgbar-icon-scaled");
+                        log("iconScale: tab " + j + " icon "
+                                + icon.getClass().getName() + " scaled 1.15");
+                    }
+                }
+            }
+        } catch (Throwable t) {
+            logErr("scaleTabIcons", t);
+        }
+    }
+
+    private View largestImageView(View root) {
+        View best = null;
+        long bestArea = 0;
+        java.util.ArrayDeque<View> stack = new java.util.ArrayDeque<>();
+        stack.push(root);
+        while (!stack.isEmpty()) {
+            View v = stack.pop();
+            if (v instanceof android.widget.ImageView) {
+                long area = (long) Math.max(1, v.getWidth())
+                        * Math.max(1, v.getHeight());
+                if (area > bestArea) { bestArea = area; best = v; }
+            }
+            if (v instanceof ViewGroup) {
+                ViewGroup g = (ViewGroup) v;
+                for (int i = 0; i < g.getChildCount(); i++) stack.push(g.getChildAt(i));
+            }
+        }
+        return best;
     }
 
     private int tabCountOf(View bar) {
