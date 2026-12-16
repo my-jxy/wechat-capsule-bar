@@ -3648,7 +3648,13 @@ public class TgBarProbeModule extends XposedModule {
             int n = Math.max(1, tabCount);
             float l = Math.max(indL, inset);
             float r = Math.min(indR, n - inset);
-            indicator.setSpan(l * cw, r * cw);
+            // Lens view now spans the PILL rect (see onLayout),
+            // so grid-origin spans shift by BAR_PADDING: at the
+            // end cells l = inset = (3-4)dp/cw, drawn at
+            // 4dp + (-1dp) = 3dp inside the pill edge -- the
+            // same 3dp as the vertical inset, concentric.
+            float origin = BAR_PADDING_DP * density;
+            indicator.setSpan(origin + l * cw, origin + r * cw);
         }
 
         View barChild() {
@@ -3760,12 +3766,21 @@ public class TgBarProbeModule extends XposedModule {
             // inside the (also tuned) pill with a hair of inset.
             int lensH = Math.min(Math.round(tuning.lensHeightDp * density),
                     Math.round(tuning.barHeightDp * density) - 2);
-            int left = Math.round((ROOM_DP + BAR_PADDING_DP) * density);
+            // Lens covers the pill rect exactly (not the tab
+            // grid): span px are pill-relative, so the end
+            // clamp's 3dp inset is drawn literally and never
+            // clipped by the lens view's own bounds. (Round 3:
+            // grid-relative spans put the end edge at negative
+            // lens coordinates, where view clipping and origin
+            // rounding ate the concentric inset -- measured
+            // 7dp horizontal vs 3dp vertical on device.)
+            int left = Math.round(ROOM_DP * density);
+            int pillW = Math.max(0, getWidth() - 2 * left);
             int top = (getHeight() - lensH) / 2;
             FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) lens.getLayoutParams();
-            if (lp.width != bar.getWidth() || lp.height != lensH
+            if (lp.width != pillW || lp.height != lensH
                     || lp.leftMargin != left || lp.topMargin != top) {
-                lp.width = bar.getWidth();
+                lp.width = pillW;
                 lp.height = lensH;
                 lp.leftMargin = left;
                 lp.topMargin = top;
