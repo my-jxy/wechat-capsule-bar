@@ -674,7 +674,7 @@ public class TgBarProbeModule extends XposedModule {
     // classes reference the constant as a stored default.
     static final String STYLE_SYS_GLASS = "sys_glass";
     // Miuix BlurDefaults radius (miuix-params.md 1.2/1.3): 20dp.
-    private static final float SYS_BLUR_DP = 20f;
+    private static final float SYS_BLUR_DP = 50f; // round10: whole-bar strong gaussian
     // v2.4.2 sys-glass tints -- the "milky" pass (miuix-params.md
     // ch.8). v2.4's light tint was plain white at 55%: white over
     // a white page is a zero-step surface (#F1F1F1..#FFFFFF
@@ -764,7 +764,7 @@ public class TgBarProbeModule extends XposedModule {
     static final int DEF_TINT_LIGHT_ALPHA = 203;            // ~80%
     static final int DEF_TINT_DARK_COLOR = 0x333333;
     static final int DEF_TINT_DARK_ALPHA = 0xA6;            // 65%
-    static final int DEF_BLUR_DP_X10 = 200;                 // 20.0dp
+    static final int DEF_BLUR_DP_X10 = 500;                 // 50.0dp (round10)
     static final int DEF_LENS_LIGHT_COLOR = 0xDCDCDC;
     static final int DEF_LENS_LIGHT_ALPHA = 170;            // ~67%
     static final int DEF_LENS_DARK_COLOR = 0x525252;
@@ -2609,7 +2609,7 @@ public class TgBarProbeModule extends XposedModule {
         t.tintDarkAlpha = clampInt(tuningInt(vals, KEY_TINT_DARK_ALPHA,
                 DEF_TINT_DARK_ALPHA), 0, 255);
         t.blurDp = clampDpX10(tuningInt(vals, KEY_BLUR_DP_X10,
-                DEF_BLUR_DP_X10), 0, 450);
+                DEF_BLUR_DP_X10), 0, 800);
         t.lensLightColor = tuningInt(vals, KEY_LENS_LIGHT_COLOR,
                 DEF_LENS_LIGHT_COLOR) & 0xFFFFFF;
         // The indicator may go faint but never fully invisible:
@@ -3260,7 +3260,12 @@ public class TgBarProbeModule extends XposedModule {
             // v2.4.4: radius / tint / corner all come from the
             // tuning snapshot (defaults = the v2.4.3 SYS_BLUR_DP
             // / SYS_TINT_* / BAR_HEIGHT_DP values).
-            int radiusPx = Math.round(tuning.blurDp * density);
+            // Round 10: floor at 40dp so a stored 20dp tuning
+            // cannot defeat the strong whole-bar blur; the
+            // user asked for background text dissolved into
+            // colour blocks across the WHOLE capsule.
+            float effBlurDp = Math.max(40f, tuning.blurDp);
+            int radiusPx = Math.round(effBlurDp * density);
             String r1 = invokeSetter(d, "setBlurRadius",
                     new Class<?>[]{int.class}, radiusPx);
             int tint = tuning.argbTint(dark);
