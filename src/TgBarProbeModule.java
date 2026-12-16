@@ -590,7 +590,7 @@ public class TgBarProbeModule extends XposedModule {
     // (v2.4) -> 18%/24% (v2.4.2) -> opaque solid grey (v2.4.3,
     // see LENS_FILL_* below).
     private static final float LENS_HEIGHT_DP = 48f;     // Miuix indicator height
-    private static final float LENS_OVERHANG_DP = 5f;    // per-side cell overhang
+    private static final float LENS_OVERHANG_DP = 8f;    // per-side cell overhang
     // v2.4.2 (sys-glass "milky" pass, miuix-params.md ch.8):
     // the indicator fill is firmer than the Miuix table's base
     // values -- the official Calendar's sampled indicator is
@@ -623,7 +623,7 @@ public class TgBarProbeModule extends XposedModule {
     // spanFor/pushIndicatorSpan therefore clamp the span to
     // rest LENS_END_GAP_DP inside the pill edges; middle cells
     // (whose spans never reach the clamp) are untouched.
-    private static final float LENS_END_GAP_DP = 7f;
+    private static final float LENS_END_GAP_DP = 3f;
     // Indicator springs (miuix-params.md 1.6, Folme zeta /
     // response; stiffness = (2pi/response)^2): front edge
     // 0.7/0.4s, back edge 0.75/0.5s, drag follow 1.0/0.15s.
@@ -2901,6 +2901,7 @@ public class TgBarProbeModule extends XposedModule {
         private Drawable sysDrawable;
         private final List<String> pendingSysLogs = new ArrayList<>();
         java.util.function.Consumer<String> sysLogger;
+        private String lastLensDiag;
         // v2.4.4: the live tuning snapshot (the module replaces
         // it wholesale via applyTuning). Starts at defaults --
         // which are the v2.4.3 values plus the translucent lens
@@ -3359,7 +3360,9 @@ public class TgBarProbeModule extends XposedModule {
         private void snapIndicator(int idx) {
             float[] span = new float[2];
             spanFor(idx, span);
-            indLog("snap idx=" + idx + " span=[" + span[0] + "," + span[1] + "]");
+            indLog("snap idx=" + idx + " span=[" + span[0] + "," + span[1] + "]"
+                    + " cw=" + cellWidthPx() + " density=" + density
+                    + " oh=" + overhangCells() + " inset=" + endInsetCells());
             indInit = true;
             indL = indTargetL = span[0];
             indR = indTargetR = span[1];
@@ -3632,7 +3635,31 @@ public class TgBarProbeModule extends XposedModule {
             int n = Math.max(1, tabCount);
             float l = Math.max(indL, inset);
             float r = Math.min(indR, n - inset);
-            indicator.setSpan(l * cw, r * cw);
+            float origin = BAR_PADDING_DP * density;
+            float spanL = origin + l * cw;
+            float spanR = origin + r * cw;
+            float pinL = LENS_END_GAP_DP * density;
+            float pinR = lens.getWidth() - pinL;
+            boolean pinLeft = indTargetL < 0.5f;
+            boolean pinRight = indTargetR > n - 0.5f;
+            if (pinLeft) spanL = Math.max(spanL, pinL);
+            if (pinRight) spanR = Math.min(spanR, pinR);
+            if (!indAnimating && pinLeft) spanL = pinL;
+            if (!indAnimating && pinRight) spanR = pinR;
+            indicator.setSpan(spanL, spanR);
+            indicator.setRadiusPx(Math.max(0f,
+                    tuning.barHeightDp * density / 2f - pinL));
+            String diag = "lensDiag cw=" + cw + " density=" + density
+                    + " inset=" + inset + " oh=" + overhangCells()
+                    + " lensLeft=" + lens.getLeft() + " lensW=" + lens.getWidth()
+                    + " spanPx=[" + spanL + "," + spanR + "]"
+                    + " pinL=" + pinL + " pinR=" + pinR
+                    + " pinLeft=" + pinLeft + " pinRight=" + pinRight
+                    + " target=[" + indTargetL + "," + indTargetR + "] n=" + n;
+            if (!diag.equals(lastLensDiag)) {
+                lastLensDiag = diag;
+                indLog(diag);
+            }
         }
 
         View barChild() {
@@ -3744,12 +3771,13 @@ public class TgBarProbeModule extends XposedModule {
             // inside the (also tuned) pill with a hair of inset.
             int lensH = Math.min(Math.round(tuning.lensHeightDp * density),
                     Math.round(tuning.barHeightDp * density) - 2);
-            int left = Math.round((ROOM_DP + BAR_PADDING_DP) * density);
+            int left = Math.round(ROOM_DP * density);
+            int pillW = Math.max(0, getWidth() - 2 * left);
             int top = (getHeight() - lensH) / 2;
             FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) lens.getLayoutParams();
-            if (lp.width != bar.getWidth() || lp.height != lensH
+            if (lp.width != pillW || lp.height != lensH
                     || lp.leftMargin != left || lp.topMargin != top) {
-                lp.width = bar.getWidth();
+                lp.width = pillW;
                 lp.height = lensH;
                 lp.leftMargin = left;
                 lp.topMargin = top;
@@ -3775,6 +3803,13 @@ public class TgBarProbeModule extends XposedModule {
     private static class IndicatorDrawable extends Drawable {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private float spanL, spanR;      // px, lens-view coordinates
+        private float radiusPx = -1f;
+
+        void setRadiusPx(float r) {
+            if (Math.abs(r - radiusPx) < 0.5f) return;
+            radiusPx = r;
+            invalidateSelf();
+        }
         private int colorTop, colorBottom;
         private Shader gradient;
         private int gradientHeight = -1;
@@ -3798,7 +3833,7 @@ public class TgBarProbeModule extends XposedModule {
             Rect b = getBounds();
             float h = b.height();
             if (h <= 0f || spanR - spanL < 1f) return;
-            float radius = h / 2f;
+            float radius = radiusPx > 0f ? Math.min(radiusPx, h / 2f) : h / 2f;
             if (colorTop == colorBottom) {
                 paint.setShader(null);
                 paint.setColor(colorTop);
