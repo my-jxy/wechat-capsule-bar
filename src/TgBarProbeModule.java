@@ -761,9 +761,9 @@ public class TgBarProbeModule extends XposedModule {
     // written during tuning keep the values they were
     // effectively running at.
     static final int DEF_TINT_LIGHT_COLOR = 0xFFFFFF;
-    static final int DEF_TINT_LIGHT_ALPHA = 217;            // ~85% (round11)
+    static final int DEF_TINT_LIGHT_ALPHA = 235;            // ~92% (round12)
     static final int DEF_TINT_DARK_COLOR = 0x333333;
-    static final int DEF_TINT_DARK_ALPHA = 0xBF;            // 75% (round11)
+    static final int DEF_TINT_DARK_ALPHA = 0xE6;            // 90% (round12)
     static final int DEF_BLUR_DP_X10 = 800;                 // 80.0dp (round11)
     static final int DEF_LENS_LIGHT_COLOR = 0xDCDCDC;
     static final int DEF_LENS_LIGHT_ALPHA = 170;            // ~67%
@@ -817,8 +817,11 @@ public class TgBarProbeModule extends XposedModule {
         }
 
         int argbTint(boolean dark) {
-            return dark ? (tintDarkAlpha << 24) | tintDarkColor
-                    : (tintLightAlpha << 24) | tintLightColor;
+            // Round 12: alpha floor so stored tuning cannot
+            // reopen text legibility through the capsule.
+            int a = dark ? Math.max(0xE6, tintDarkAlpha)
+                    : Math.max(235, tintLightAlpha);
+            return (a << 24) | (dark ? tintDarkColor : tintLightColor);
         }
 
         int argbLens(boolean dark) {
