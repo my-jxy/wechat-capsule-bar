@@ -3124,7 +3124,7 @@ public class TgBarProbeModule extends XposedModule {
             // On its own layer, an indicator frame re-renders
             // only one round rect; the dock layer stays cached
             // and is merely re-composited.
-            lens.setLayerType(LAYER_TYPE_HARDWARE, null);
+            lens.setLayerType(LAYER_TYPE_NONE, null); // round5: negative span must draw
             addView(lens, new FrameLayout.LayoutParams(0, 0));
             setMinimumHeight(Math.round(tuning.barHeightDp * density)
                     + 2 * Math.round(ROOM_DP * density));
@@ -3667,17 +3667,25 @@ public class TgBarProbeModule extends XposedModule {
             // like the clamp it replaces.
             float gapPx = LENS_END_GAP_DP * density;
             float pillW = Math.max(0f, getWidth() - 2f * ROOM_DP * density);
-            if (indTargetL <= inset + 0.001f) spanL = Math.max(spanL, gapPx);
-            if (indTargetR >= n - inset - 0.001f) spanR = Math.min(spanR, pillW - gapPx);
-            // At rest on an end cell, snap exactly onto the line.
-            if (!indAnimating && indTargetL <= inset + 0.001f) spanL = gapPx;
-            if (!indAnimating && indTargetR >= n - inset - 0.001f) spanR = pillW - gapPx;
+            // Round 5: device measurement shows the lens origin
+            // sits on the GRID (BAR_PADDING inside the pill
+            // edge), so pinning +3dp in lens coordinates landed
+            // at 4+3=7dp on the pill. Pin in lens coordinates
+            // at gap-padding = -1dp instead; the dock has
+            // clipChildren=false and the lens layer is NONE
+            // (see constructor), so the negative span draws.
+            float pinL = (LENS_END_GAP_DP - BAR_PADDING_DP) * density;
+            float pinR = lens.getWidth() - pinL;
+            if (indTargetL <= inset + 0.001f) spanL = Math.max(spanL, pinL);
+            if (indTargetR >= n - inset - 0.001f) spanR = Math.min(spanR, pinR);
+            if (!indAnimating && indTargetL <= inset + 0.001f) spanL = pinL;
+            if (!indAnimating && indTargetR >= n - inset - 0.001f) spanR = pinR;
             indicator.setSpan(spanL, spanR);
             indicator.setRadiusPx(Math.max(0f,
                     tuning.barHeightDp * density / 2f - gapPx));
             String diag = "lensDiag cw=" + cw + " density=" + density
                     + " pillW=" + pillW + " spanPx=[" + spanL + "," + spanR
-                    + "] gapPx=" + gapPx + " insetCells=" + inset
+                    + "] gapPx=" + gapPx + " pinL=" + pinL + " lensW=" + lens.getWidth() + " lensLeft=" + lens.getLeft() + " insetCells=" + inset
                     + " target=[" + indTargetL + "," + indTargetR + "]";
             if (!diag.equals(lastLensDiag)) {
                 lastLensDiag = diag;
