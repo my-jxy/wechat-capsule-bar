@@ -591,7 +591,7 @@ public class TgBarProbeModule extends XposedModule {
     // (v2.4) -> 18%/24% (v2.4.2) -> opaque solid grey (v2.4.3,
     // see LENS_FILL_* below).
     private static final float LENS_HEIGHT_DP = 48f;     // Miuix indicator height
-    private static final float LENS_OVERHANG_DP = 8f;    // per-side cell overhang (round 2: wider pill)
+    private static final float LENS_OVERHANG_DP = 8f;    // per-side cell overhang
     // v2.4.2 (sys-glass "milky" pass, miuix-params.md ch.8):
     // the indicator fill is firmer than the Miuix table's base
     // values -- the official Calendar's sampled indicator is
@@ -624,7 +624,7 @@ public class TgBarProbeModule extends XposedModule {
     // spanFor/pushIndicatorSpan therefore clamp the span to
     // rest LENS_END_GAP_DP inside the pill edges; middle cells
     // (whose spans never reach the clamp) are untouched.
-    private static final float LENS_END_GAP_DP = 3f;     // = vertical inset: concentric curves
+    private static final float LENS_END_GAP_DP = 3f;
     // Indicator springs (miuix-params.md 1.6, Folme zeta /
     // response; stiffness = (2pi/response)^2): front edge
     // 0.7/0.4s, back edge 0.75/0.5s, drag follow 1.0/0.15s.
@@ -3659,36 +3659,11 @@ public class TgBarProbeModule extends XposedModule {
             int n = Math.max(1, tabCount);
             float l = Math.max(indL, inset);
             float r = Math.min(indR, n - inset);
-            // Lens view now spans the PILL rect (see onLayout),
-            // so grid-origin spans shift by BAR_PADDING: at the
-            // end cells l = inset = (3-4)dp/cw, drawn at
-            // 4dp + (-1dp) = 3dp inside the pill edge -- the
-            // same 3dp as the vertical inset, concentric.
             float origin = BAR_PADDING_DP * density;
             float spanL = origin + l * cw;
             float spanR = origin + r * cw;
-            // Round 4, pixel-level pinning: cell-unit geometry
-            // kept missing the 3dp end inset on device (log
-            // inset +0.0341 vs formula-negative), so when the
-            // resting target is an end cell, pin the outer
-            // edge straight to pillEdge -/+ 3dp in px, no cell
-            // conversion. Mid-flight the pin only engages once
-            // the drawn edge reaches the line (squash), exactly
-            // like the clamp it replaces.
-            float gapPx = LENS_END_GAP_DP * density;
-            float pillW = Math.max(0f, getWidth() - 2f * ROOM_DP * density);
-            // Round 5: device measurement shows the lens origin
-            // sits on the GRID (BAR_PADDING inside the pill
-            // edge), so pinning +3dp in lens coordinates landed
-            // at 4+3=7dp on the pill. Pin in lens coordinates
-            // at gap-padding = -1dp instead; the dock has
-            // clipChildren=false and the lens layer is NONE
-            // (see constructor), so the negative span draws.
-            float pinL = LENS_END_GAP_DP * density; // round7: lens origin IS pill edge
+            float pinL = LENS_END_GAP_DP * density;
             float pinR = lens.getWidth() - pinL;
-            // Round 6: judge by target CELL, not inset -- with
-            // inset negative the old threshold (n-inset) sat
-            // past the last cell and the pin never engaged.
             boolean pinLeft = indTargetL < 0.5f;
             boolean pinRight = indTargetR > n - 0.5f;
             if (pinLeft) spanL = Math.max(spanL, pinL);
@@ -3697,7 +3672,7 @@ public class TgBarProbeModule extends XposedModule {
             if (!indAnimating && pinRight) spanR = pinR;
             indicator.setSpan(spanL, spanR);
             indicator.setRadiusPx(Math.max(0f,
-                    tuning.barHeightDp * density / 2f - gapPx));
+                    tuning.barHeightDp * density / 2f - pinL));
             String diag = "lensDiag cw=" + cw + " density=" + density
                     + " inset=" + inset + " oh=" + overhangCells()
                     + " lensLeft=" + lens.getLeft() + " lensW=" + lens.getWidth()
@@ -3820,14 +3795,6 @@ public class TgBarProbeModule extends XposedModule {
             // inside the (also tuned) pill with a hair of inset.
             int lensH = Math.min(Math.round(tuning.lensHeightDp * density),
                     Math.round(tuning.barHeightDp * density) - 2);
-            // Lens covers the pill rect exactly (not the tab
-            // grid): span px are pill-relative, so the end
-            // clamp's 3dp inset is drawn literally and never
-            // clipped by the lens view's own bounds. (Round 3:
-            // grid-relative spans put the end edge at negative
-            // lens coordinates, where view clipping and origin
-            // rounding ate the concentric inset -- measured
-            // 7dp horizontal vs 3dp vertical on device.)
             int left = Math.round(ROOM_DP * density);
             int pillW = Math.max(0, getWidth() - 2 * left);
             int top = (getHeight() - lensH) / 2;
@@ -3860,7 +3827,7 @@ public class TgBarProbeModule extends XposedModule {
     private static class IndicatorDrawable extends Drawable {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private float spanL, spanR;      // px, lens-view coordinates
-        private float radiusPx = -1f;   // explicit concentric radius
+        private float radiusPx = -1f;
 
         void setRadiusPx(float r) {
             if (Math.abs(r - radiusPx) < 0.5f) return;
